@@ -1,0 +1,18 @@
+
+from fastapi import FastAPI
+from backend.app.api.chat import router as chat_router
+
+app = FastAPI(
+    title="Wednesday AI Assistant",
+    description="Local-first personal AI assistant",
+    version="0.1.0"
+)
+
+@app.get("/health")
+async def health():
+    return {
+        "status": "online",
+        "assistant": "Wednesday"
+    }
+
+app.include_router(chat_router)
