@@ -1,6 +1,7 @@
-
+import logging
 import uuid
 from datetime import datetime, timezone
+from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -8,10 +9,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core.database import get_db
-from backend.app.core.llm import ollama_client, MODEL_NAME
-from backend.app.models import Conversation, Message
+from backend.app.core.embeddings import embed_query
+from backend.app.core.llm import MODEL_NAME, ollama_client
+from backend.app.models import Conversation, Memory, Message
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+SIMILARITY_THRESHOLD: float = 0.5
+MAX_RETRIEVED_MEMORIES: int = 5
 
 
 class ChatRequest(BaseModel):
@@ -24,15 +31,69 @@ class ChatResponse(BaseModel):
     response: str
 
 
+async def retrieve_relevant_memories(
+    query_text: str,
+    db: AsyncSession,
+    limit: int = MAX_RETRIEVED_MEMORIES,
+    threshold: float = SIMILARITY_THRESHOLD,
+) -> List[str]:
+    """
+    Retrieve top relevant memories for the user query above the similarity threshold.
+    Safely catches exceptions so chat flow is never blocked.
+    """
+    try:
+        query_vec = await embed_query(query_text)
+        distance_expr = Memory.embedding.cosine_distance(query_vec)
+        similarity_expr = (1.0 - distance_expr).label("similarity")
+
+        stmt = (
+            select(Memory, similarity_expr)
+            .where(similarity_expr >= threshold)
+            .order_by(distance_expr.asc())
+            .limit(limit)
+        )
+        result = await db.execute(stmt)
+        rows = result.all()
+
+        if rows:
+            scores_summary = [
+                (memory.content[:40], round(float(sim), 4))
+                for memory, sim in rows
+            ]
+            logger.debug(
+                "Memory retrieval for '%s': found %d memories above threshold %.2f. Top scores: %s",
+                query_text[:50],
+                len(rows),
+                threshold,
+                scores_summary,
+            )
+        else:
+            logger.debug(
+                "Memory retrieval for '%s': no memories exceeded SIMILARITY_THRESHOLD %.2f",
+                query_text[:50],
+                threshold,
+            )
+
+        return [memory.content for memory, _ in rows]
+    except Exception as error:
+        logger.warning(
+            "Memory retrieval failed, continuing chat without memories: %s",
+            error,
+            exc_info=True,
+        )
+        return []
+
+
 @router.post("/chat", response_model=ChatResponse)
 async def chat(
     request: ChatRequest,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
-    if not request.message.strip():
+    stripped_message = request.message.strip()
+    if not stripped_message:
         raise HTTPException(
             status_code=400,
-            detail="Message cannot be empty"
+            detail="Message cannot be empty",
         )
 
     # Find an existing conversation or create a new one.
@@ -47,12 +108,11 @@ async def chat(
         if conversation is None:
             raise HTTPException(
                 status_code=404,
-                detail="Conversation not found"
+                detail="Conversation not found",
             )
-
     else:
         conversation = Conversation(
-            title=request.message[:60]
+            title=stripped_message[:60]
         )
         db.add(conversation)
         await db.commit()
@@ -62,9 +122,8 @@ async def chat(
     user_message = Message(
         conversation_id=conversation.id,
         role="user",
-        content=request.message.strip()
+        content=stripped_message,
     )
-
     db.add(user_message)
     conversation.updated_at = datetime.now(timezone.utc)
     await db.commit()
@@ -76,47 +135,59 @@ async def chat(
         .order_by(Message.created_at.desc())
         .limit(20)
     )
-
     history = list(reversed(result.scalars().all()))
 
-    # Prepare conversation history for Ollama.
-    messages = [
+    # Prepare conversation history.
+    history_messages = [
         {
             "role": message.role,
-            "content": message.content
+            "content": message.content,
         }
         for message in history
     ]
+
+    # Fetch relevant memories and inject them as a system message right before conversation history.
+    memories = await retrieve_relevant_memories(
+        query_text=stripped_message,
+        db=db,
+        limit=MAX_RETRIEVED_MEMORIES,
+        threshold=SIMILARITY_THRESHOLD,
+    )
+
+    ollama_messages = []
+    if memories:
+        facts_text = "Known facts about the user:\n" + "\n".join(f"- {m}" for m in memories)
+        ollama_messages.append({
+            "role": "system",
+            "content": facts_text,
+        })
+    ollama_messages.extend(history_messages)
 
     # Generate the assistant response.
     try:
         result = await ollama_client.chat(
             model=MODEL_NAME,
-            messages=messages,
-            stream=False
+            messages=ollama_messages,
+            stream=False,
         )
-
         assistant_response = result.message.content
-
     except Exception as error:
         raise HTTPException(
             status_code=502,
-            detail=f"AI processing failed: {str(error)}"
+            detail=f"AI processing failed: {str(error)}",
         )
 
-    # Save the assistant's response.
+    # Save the assistant's response (injected memories are not saved to messages).
     assistant_message = Message(
         conversation_id=conversation.id,
         role="assistant",
-        content=assistant_response
+        content=assistant_response,
     )
-
     db.add(assistant_message)
     conversation.updated_at = datetime.now(timezone.utc)
-
     await db.commit()
 
     return ChatResponse(
         conversation_id=conversation.id,
-        response=assistant_response
+        response=assistant_response,
     )

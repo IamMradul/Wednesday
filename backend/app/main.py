@@ -1,12 +1,15 @@
-
 from fastapi import FastAPI
+
 from backend.app.api.chat import router as chat_router
+from backend.app.api.conversations import router as conversations_router
+from backend.app.api.memories import router as memories_router
 
 app = FastAPI(
     title="Wednesday AI Assistant",
     description="Local-first personal AI assistant",
     version="0.1.0"
 )
+
 
 @app.get("/health")
 async def health():
@@ -15,4 +18,7 @@ async def health():
         "assistant": "Wednesday"
     }
 
+
 app.include_router(chat_router)
+app.include_router(conversations_router)
+app.include_router(memories_router)
