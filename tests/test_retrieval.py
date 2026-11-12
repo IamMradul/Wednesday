@@ -11,12 +11,13 @@ from backend.app.api.chat import (
 from backend.app.models import Memory
 
 
-def create_mock_memory(content: str, importance: int = 3) -> Memory:
+def create_mock_memory(content: str, importance: int = 3, superseded_by: uuid.UUID = None) -> Memory:
     return Memory(
         id=uuid.uuid4(),
         category="general",
         content=content,
         importance=importance,
+        superseded_by=superseded_by,
         created_at=datetime.now(timezone.utc),
         updated_at=datetime.now(timezone.utc),
     )
@@ -48,6 +49,11 @@ async def test_retrieve_memories_relative_cutoff_drops_weaker():
         memories = await retrieve_relevant_memories("What is my project?", fake_db)
         assert len(memories) == 1
         assert memories[0] == "My project is called Wednesday"
+
+        # Verify SQL query checks superseded_by IS NULL
+        called_stmt = fake_db.execute.call_args[0][0]
+        compiled_sql = str(called_stmt)
+        assert "memories.superseded_by IS NULL" in compiled_sql
 
 
 @pytest.mark.asyncio
@@ -112,7 +118,6 @@ async def test_retrieve_relevant_memories_graceful_fallback_on_db_error():
         return_value=[0.1] * 768,
     ):
         memories = await retrieve_relevant_memories("Test query", fake_db)
-        # Must catch exception and return empty list
         assert memories == []
 
 

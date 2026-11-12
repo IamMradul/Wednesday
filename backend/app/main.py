@@ -1,8 +1,15 @@
+import logging
+
 from fastapi import FastAPI
 
 from backend.app.api.chat import router as chat_router
 from backend.app.api.conversations import router as conversations_router
 from backend.app.api.memories import router as memories_router
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
 
 app = FastAPI(
     title="Wednesday AI Assistant",

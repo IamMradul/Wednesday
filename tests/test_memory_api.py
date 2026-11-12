@@ -52,7 +52,9 @@ async def test_create_memory_success():
         assert data["category"] == "project"
         assert data["content"] == "My project is called Wednesday"
         assert data["importance"] == 4
-        assert "embedding" not in data  # Embedding should not be returned in API response
+        assert data["source"] == "manual"
+        assert data["superseded_by"] is None
+        assert "embedding" not in data
 
     app.dependency_overrides.clear()
 
@@ -95,6 +97,54 @@ async def test_get_memory_404():
 
 
 @pytest.mark.asyncio
+async def test_list_memories_hides_superseded_by_default():
+    mock_db = MagicMock()
+    mock_result = MagicMock()
+    mock_result.scalars.return_value.all.return_value = []
+    mock_db.execute = AsyncMock(return_value=mock_result)
+
+    async def override_get_db():
+        yield mock_db
+
+    app.dependency_overrides[get_db] = override_get_db
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/memories")
+        assert response.status_code == 200
+
+        called_stmt = mock_db.execute.call_args[0][0]
+        compiled_sql = str(called_stmt)
+        assert "memories.superseded_by IS NULL" in compiled_sql
+
+    app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_list_memories_includes_superseded_when_requested():
+    mock_db = MagicMock()
+    mock_result = MagicMock()
+    mock_result.scalars.return_value.all.return_value = []
+    mock_db.execute = AsyncMock(return_value=mock_result)
+
+    async def override_get_db():
+        yield mock_db
+
+    app.dependency_overrides[get_db] = override_get_db
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/memories?include_superseded=true")
+        assert response.status_code == 200
+
+        called_stmt = mock_db.execute.call_args[0][0]
+        compiled_sql = str(called_stmt)
+        assert "memories.superseded_by IS NULL" not in compiled_sql
+
+    app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
 async def test_delete_memory():
     mem_id = uuid.uuid4()
     mock_db = MagicMock()
@@ -105,6 +155,8 @@ async def test_delete_memory():
         category="pref",
         content="Likes dark mode",
         importance=3,
+        source="manual",
+        superseded_by=None,
         created_at=datetime.now(timezone.utc),
         updated_at=datetime.now(timezone.utc),
     )
@@ -135,7 +187,9 @@ async def test_search_memories():
         category="project",
         content="My project is called Wednesday",
         importance=4,
+        source="user_stated",
         source_conversation_id=None,
+        superseded_by=None,
         created_at=datetime.now(timezone.utc),
         updated_at=datetime.now(timezone.utc),
     )
@@ -165,6 +219,13 @@ async def test_search_memories():
         assert len(results) == 1
         assert results[0]["id"] == str(mem_id)
         assert results[0]["content"] == "My project is called Wednesday"
+        assert results[0]["source"] == "user_stated"
+        assert results[0]["superseded_by"] is None
         assert abs(results[0]["similarity"] - 0.9123) < 1e-4
+
+        # Verify SQL statement checks superseded_by IS NULL
+        called_stmt = mock_db.execute.call_args[0][0]
+        compiled_sql = str(called_stmt)
+        assert "memories.superseded_by IS NULL" in compiled_sql
 
     app.dependency_overrides.clear()

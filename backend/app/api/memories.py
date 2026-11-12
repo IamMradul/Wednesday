@@ -17,12 +17,16 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/memories", tags=["memories"])
 
 
+ALLOWED_SOURCES = {"user_stated", "inferred", "external", "manual"}
+
+
 # --- Schemas ---
 
 class MemoryCreate(BaseModel):
     category: str = Field(..., min_length=1, max_length=100)
     content: str = Field(..., min_length=1)
     importance: int = Field(default=3, ge=1, le=5)
+    source: str = Field(default="manual", pattern="^(user_stated|inferred|external|manual)$")
     source_conversation_id: Optional[uuid.UUID] = None
 
 
@@ -30,6 +34,7 @@ class MemoryUpdate(BaseModel):
     category: Optional[str] = Field(default=None, min_length=1, max_length=100)
     content: Optional[str] = Field(default=None, min_length=1)
     importance: Optional[int] = Field(default=None, ge=1, le=5)
+    source: Optional[str] = Field(default=None, pattern="^(user_stated|inferred|external|manual)$")
 
 
 class MemoryResponse(BaseModel):
@@ -37,7 +42,9 @@ class MemoryResponse(BaseModel):
     category: str
     content: str
     importance: int
+    source: str
     source_conversation_id: Optional[uuid.UUID]
+    superseded_by: Optional[uuid.UUID] = None
     created_at: datetime
     updated_at: datetime
 
@@ -54,7 +61,9 @@ class MemorySearchResult(BaseModel):
     category: str
     content: str
     importance: int
+    source: str
     source_conversation_id: Optional[uuid.UUID]
+    superseded_by: Optional[uuid.UUID] = None
     created_at: datetime
     updated_at: datetime
     similarity: float
@@ -107,6 +116,7 @@ async def create_memory(
         category=stripped_category,
         content=stripped_content,
         importance=request.importance,
+        source=request.source,
         embedding=embedding,
         source_conversation_id=request.source_conversation_id,
     )
@@ -119,11 +129,14 @@ async def create_memory(
 @router.get("", response_model=List[MemoryResponse])
 async def list_memories(
     category: Optional[str] = Query(default=None),
+    include_superseded: bool = Query(default=False),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
 ):
     query = select(Memory).order_by(Memory.created_at.desc()).limit(limit).offset(offset)
+    if not include_superseded:
+        query = query.where(Memory.superseded_by.is_(None))
     if category:
         query = query.where(Memory.category == category.strip())
 
@@ -172,6 +185,9 @@ async def update_memory(
 
     if request.importance is not None:
         memory.importance = request.importance
+
+    if request.source is not None:
+        memory.source = request.source
 
     if request.content is not None:
         stripped_content = request.content.strip()
@@ -244,6 +260,7 @@ async def search_memories(
 
     query = (
         select(Memory, similarity_expr)
+        .where(Memory.superseded_by.is_(None))
         .order_by(distance_expr.asc())
         .limit(request.limit)
     )
@@ -259,7 +276,9 @@ async def search_memories(
                 category=memory.category,
                 content=memory.content,
                 importance=memory.importance,
+                source=memory.source,
                 source_conversation_id=memory.source_conversation_id,
+                superseded_by=memory.superseded_by,
                 created_at=memory.created_at,
                 updated_at=memory.updated_at,
                 similarity=float(similarity),
