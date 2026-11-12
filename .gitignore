@@ -68,3 +68,6 @@ Desktop.ini
 # Test artifacts
 .coverage.*
 '@ | Set-Content .gitignore
+
+__pycache__/
+*.pyc

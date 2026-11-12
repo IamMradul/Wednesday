@@ -17,7 +17,8 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-SIMILARITY_THRESHOLD: float = 0.5
+SIMILARITY_THRESHOLD: float = 0.62
+RELATIVE_MARGIN: float = 0.10
 MAX_RETRIEVED_MEMORIES: int = 5
 
 
@@ -36,9 +37,11 @@ async def retrieve_relevant_memories(
     db: AsyncSession,
     limit: int = MAX_RETRIEVED_MEMORIES,
     threshold: float = SIMILARITY_THRESHOLD,
+    relative_margin: float = RELATIVE_MARGIN,
 ) -> List[str]:
     """
-    Retrieve top relevant memories for the user query above the similarity threshold.
+    Retrieve top relevant memories for the user query above the similarity threshold (absolute floor),
+    then keep only memories within `relative_margin` of the top score.
     Safely catches exceptions so chat flow is never blocked.
     """
     try:
@@ -55,26 +58,53 @@ async def retrieve_relevant_memories(
         result = await db.execute(stmt)
         rows = result.all()
 
-        if rows:
-            scores_summary = [
-                (memory.content[:40], round(float(sim), 4))
-                for memory, sim in rows
-            ]
-            logger.debug(
-                "Memory retrieval for '%s': found %d memories above threshold %.2f. Top scores: %s",
-                query_text[:50],
-                len(rows),
-                threshold,
-                scores_summary,
-            )
-        else:
+        if not rows:
             logger.debug(
                 "Memory retrieval for '%s': no memories exceeded SIMILARITY_THRESHOLD %.2f",
                 query_text[:50],
                 threshold,
             )
+            return []
 
-        return [memory.content for memory, _ in rows]
+        scores_summary = [
+            (memory.content[:40], round(float(sim), 4))
+            for memory, sim in rows
+        ]
+        logger.debug(
+            "Memory retrieval for '%s': found %d candidates above floor %.2f. Candidate scores: %s",
+            query_text[:50],
+            len(rows),
+            threshold,
+            scores_summary,
+        )
+
+        top_score = float(rows[0][1])
+        cutoff = top_score - relative_margin
+
+        kept_memories: List[str] = []
+        kept_summary = []
+        dropped_summary = []
+
+        for memory, sim in rows:
+            sim_float = float(sim)
+            if sim_float >= cutoff:
+                kept_memories.append(memory.content)
+                kept_summary.append((memory.content[:40], round(sim_float, 4)))
+            else:
+                dropped_summary.append((memory.content[:40], round(sim_float, 4)))
+
+        logger.debug(
+            "Relative score cutoff (top_score=%.4f, margin=%.2f, cutoff=%.4f): kept %d memories %s, dropped %d memories %s",
+            top_score,
+            relative_margin,
+            cutoff,
+            len(kept_summary),
+            kept_summary,
+            len(dropped_summary),
+            dropped_summary,
+        )
+
+        return kept_memories
     except Exception as error:
         logger.warning(
             "Memory retrieval failed, continuing chat without memories: %s",
@@ -152,6 +182,7 @@ async def chat(
         db=db,
         limit=MAX_RETRIEVED_MEMORIES,
         threshold=SIMILARITY_THRESHOLD,
+        relative_margin=RELATIVE_MARGIN,
     )
 
     ollama_messages = []
