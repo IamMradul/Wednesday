@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.core.auth import verify_api_token
 from backend.app.core.database import get_db
 from backend.app.core.tools.demo_tools import register_demo_tools
+from backend.app.core.tools.read_tools import register_read_tools
 from backend.app.core.tools.executor import (
     approve_and_execute,
     cancel_approval,
@@ -23,8 +24,9 @@ from backend.app.models.tool_approval import ToolApproval
 
 router = APIRouter(tags=["tools"])
 
-# Ensure standard demo tools are registered
+# Ensure standard demo and read-only tools are registered
 register_demo_tools()
+register_read_tools()
 
 
 # --- Schemas ---

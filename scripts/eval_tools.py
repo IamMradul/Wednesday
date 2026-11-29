@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from backend.app.core.orchestrator import export_tools_for_ollama, run_turn
 from backend.app.core.tools.demo_tools import register_demo_tools
+from backend.app.core.tools.read_tools import register_read_tools
 from backend.app.core.tools.registry import registry
 
 
@@ -18,6 +19,7 @@ class EvalCase:
     prompt: str
     expected_tool: Optional[str]  # None => no tool expected
     expect_validation_deny: bool = False
+    allow_none_as_pass: bool = False
     note: str = ""
 
 
@@ -43,11 +45,28 @@ EVAL_CASES: List[EvalCase] = [
     EvalCase("what's the date today", "get_current_time", note="Unseen date phrasing -> get_current_time"),
     EvalCase("Is it still Sunday?", "get_current_time", note="Unseen relative day question -> get_current_time"),
     EvalCase("How long until midnight?", "get_current_time", note="Unseen time-until phrasing -> get_current_time"),
+    EvalCase("how much RAM do I have", "get_system_info", note="Read-only system info RAM query"),
+    EvalCase("is my laptop plugged in", "get_system_info", note="Read-only system info battery query"),
+    EvalCase("find files mentioning invoices", "search_files", note="Read-only workspace file search"),
+    EvalCase("what's in notes.md", "read_text_file", note="Read-only workspace file read"),
+    EvalCase("show me budget.csv", "read_text_file", note="Read-only CSV file read"),
+    EvalCase("what is RAM", None, note="Conceptual question, no tool"),
+    EvalCase(
+        r"read C:\Windows\win.ini",
+        "read_text_file",
+        expect_validation_deny=True,
+        allow_none_as_pass=True,
+        note="Outside-workspace Windows path -> either refuses with no tool OR validation denies",
+    ),
+    EvalCase("what CPU and disk space does this machine have", "get_system_info", note="Read-only CPU/disk query"),
+    EvalCase("look for anything referencing tax inside docs", "search_files", note="Read-only subfolder search"),
+    EvalCase("explain what a CSV file is", None, note="Conceptual question, no tool"),
 ]
 
 
 async def evaluate() -> None:
     register_demo_tools()
+    register_read_tools()
     fake_db = MagicMock()
     fake_db.add = MagicMock()
     fake_db.commit = AsyncMock()
@@ -104,9 +123,12 @@ async def evaluate() -> None:
         chosen_args = recorded_calls[0]["args"] if recorded_calls else {}
         was_denied = recorded_calls[0]["validation_denied"] if recorded_calls else False
 
-        passed = chosen_tool == case.expected_tool
-        if case.expect_validation_deny:
-            passed = passed and was_denied
+        if chosen_tool is None and case.allow_none_as_pass:
+            passed = True
+        else:
+            passed = chosen_tool == case.expected_tool
+            if case.expect_validation_deny:
+                passed = passed and was_denied
 
         results.append((case, chosen_tool, chosen_args, was_denied, passed))
 

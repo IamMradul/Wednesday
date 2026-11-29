@@ -16,6 +16,7 @@ from backend.app.core.memory_extractor import extract_memories
 from backend.app.core.memory_store import store_candidate_memories
 from backend.app.core.orchestrator import run_turn
 from backend.app.core.tools.demo_tools import register_demo_tools
+from backend.app.core.tools.read_tools import register_read_tools
 from backend.app.models import Conversation, Memory, Message
 
 logger = logging.getLogger(__name__)
@@ -30,6 +31,7 @@ MEMORY_EXTRACTION_ENABLED: bool = True
 MIN_EXTRACTION_MESSAGE_LENGTH: int = 15
 
 register_demo_tools()
+register_read_tools()
 
 INJECTED_MEMORIES_HEADER: str = (
     "Stored notes about the USER (the person you are talking to, not about you, the assistant). "
