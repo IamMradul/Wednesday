@@ -67,3 +67,28 @@ async def test_auth_valid_token_accesses_tools(auth_env):
         assert "create_note" in tool_names
         assert "delete_note" in tool_names
 
+
+@pytest.mark.asyncio
+async def test_all_protected_routes_require_token_and_health_stays_open(auth_env):
+    import uuid
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # /health must remain open with no Authorization header
+        health_res = await client.get("/health")
+        assert health_res.status_code == 200
+        assert health_res.json()["status"] == "online"
+
+        # /chat, /memories, /conversations, /tools must return 401 without token
+        endpoints = [
+            ("POST", "/chat", {"message": "hello"}),
+            ("GET", "/memories", None),
+            ("POST", "/memories/search", {"query": "test"}),
+            ("GET", "/conversations", None),
+            ("GET", f"/conversations/{uuid.uuid4()}", None),
+            ("GET", "/approvals", None),
+        ]
+        for method, path, payload in endpoints:
+            res = await client.request(method, path, json=payload)
+            assert res.status_code == 401, f"Expected 401 on {method} {path}, got {res.status_code}"
+

@@ -12,6 +12,13 @@ VALID_ORIGINS = {"user", "model", "external_content"}
 # Global kill switch (can also be toggled via environment or at runtime)
 TOOLS_ENABLED: bool = os.getenv("TOOLS_ENABLED", "true").lower() in ("true", "1", "yes")
 
+
+def is_tools_enabled() -> bool:
+    """Return True if tools are enabled via both module flag and environment."""
+    if not TOOLS_ENABLED:
+        return False
+    return os.getenv("TOOLS_ENABLED", "true").lower() in ("true", "1", "yes")
+
 # Default policy table for medium-tier tools: tool_name -> "ALLOW" | "REQUIRE_APPROVAL"
 # If not specified in the policy table, medium tier defaults to "REQUIRE_APPROVAL".
 DEFAULT_POLICY_TABLE: Dict[str, Literal["ALLOW", "REQUIRE_APPROVAL"]] = {
@@ -42,7 +49,7 @@ def decide(
     Returns (decision, reason).
     """
     # 1. Global kill switch check
-    if not TOOLS_ENABLED:
+    if not is_tools_enabled():
         return "DENY", "Tools are globally disabled by administrator kill switch."
 
     active_origin = normalize_origin(origin)

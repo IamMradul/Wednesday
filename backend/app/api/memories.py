@@ -8,13 +8,18 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.core.auth import verify_api_token
 from backend.app.core.database import get_db
 from backend.app.core.embeddings import embed_document, embed_query
 from backend.app.models import Conversation, Memory
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/memories", tags=["memories"])
+router = APIRouter(
+    prefix="/memories",
+    tags=["memories"],
+    dependencies=[Depends(verify_api_token)],
+)
 
 
 ALLOWED_SOURCES = {"user_stated", "inferred", "external", "manual"}

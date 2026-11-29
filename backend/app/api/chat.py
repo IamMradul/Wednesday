@@ -1,29 +1,35 @@
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import List
+from typing import Any, Dict, List
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.core.auth import verify_api_token
 from backend.app.core.database import AsyncSessionLocal, get_db
 from backend.app.core.embeddings import embed_query
 from backend.app.core.llm import MODEL_NAME, ollama_client
 from backend.app.core.memory_extractor import extract_memories
 from backend.app.core.memory_store import store_candidate_memories
+from backend.app.core.orchestrator import run_turn
+from backend.app.core.tools.demo_tools import register_demo_tools
 from backend.app.models import Conversation, Memory, Message
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(verify_api_token)])
 
 SIMILARITY_THRESHOLD: float = 0.62
 RELATIVE_MARGIN: float = 0.10
 MAX_RETRIEVED_MEMORIES: int = 5
+MAX_HISTORY_CHARS: int = 12000
 MEMORY_EXTRACTION_ENABLED: bool = True
 MIN_EXTRACTION_MESSAGE_LENGTH: int = 15
+
+register_demo_tools()
 
 INJECTED_MEMORIES_HEADER: str = (
     "Stored notes about the USER (the person you are talking to, not about you, the assistant). "
@@ -39,6 +45,46 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     conversation_id: uuid.UUID
     response: str
+    tool_events: List[Dict[str, Any]] = Field(default_factory=list)
+    pending_approvals: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+def build_bounded_history_messages(
+    history: List[Message],
+    max_total_chars: int = MAX_HISTORY_CHARS,
+) -> List[Dict[str, str]]:
+    """
+    Convert Message rows into Ollama history dicts including role='tool' messages,
+    capping total character size by dropping oldest tool results first, then oldest
+    earlier messages, so the 8192-token context window is never blown.
+    """
+    items = [
+        {"role": m.role, "content": m.content}
+        for m in history
+    ]
+    total_chars = sum(len(item["content"]) for item in items)
+    if total_chars <= max_total_chars:
+        return items
+
+    # Pass 1: drop oldest role='tool' messages first (preserve the latest message)
+    idx = 0
+    while total_chars > max_total_chars and idx < len(items) - 1:
+        if items[idx]["role"] == "tool":
+            total_chars -= len(items[idx]["content"])
+            items.pop(idx)
+        else:
+            idx += 1
+
+    # Pass 2: if still over cap, drop oldest remaining messages before the last user turn
+    while total_chars > max_total_chars and len(items) > 1:
+        removed = items.pop(0)
+        total_chars -= len(removed["content"])
+
+    # Pass 3: if even the single remaining message exceeds cap, truncate it
+    if len(items) == 1 and len(items[0]["content"]) > max_total_chars:
+        items[0]["content"] = items[0]["content"][:max_total_chars]
+
+    return items
 
 
 async def retrieve_relevant_memories(
@@ -208,14 +254,8 @@ async def chat(
     )
     history = list(reversed(result.scalars().all()))
 
-    # Prepare conversation history.
-    history_messages = [
-        {
-            "role": message.role,
-            "content": message.content,
-        }
-        for message in history
-    ]
+    # Prepare bounded conversation history (including role='tool' messages).
+    history_messages = build_bounded_history_messages(history)
 
     # Fetch relevant memories and inject them as a system message right before conversation history.
     memories = await retrieve_relevant_memories(
@@ -235,21 +275,33 @@ async def chat(
         })
     ollama_messages.extend(history_messages)
 
-    # Generate the assistant response.
+    # Generate the assistant response through the tool orchestrator.
     try:
-        result = await ollama_client.chat(
-            model=MODEL_NAME,
-            messages=ollama_messages,
-            stream=False,
+        turn_result = await run_turn(
+            db=db,
+            conversation_id=conversation.id,
+            history=ollama_messages,
+            user_message=stripped_message,
         )
-        assistant_response = result.message.content
     except Exception as error:
         raise HTTPException(
             status_code=502,
             detail=f"AI processing failed: {str(error)}",
         )
 
-    # Save the assistant's response (injected memories are not saved to messages).
+    assistant_response = turn_result.response
+
+    # Save tool messages generated in this turn (if any), followed by the assistant's response.
+    # Injected memories are never saved to messages.
+    for tool_msg_content in turn_result.tool_messages:
+        db.add(
+            Message(
+                conversation_id=conversation.id,
+                role="tool",
+                content=tool_msg_content,
+            )
+        )
+
     assistant_message = Message(
         conversation_id=conversation.id,
         role="assistant",
@@ -260,6 +312,7 @@ async def chat(
     await db.commit()
 
     # Schedule background memory extraction if enabled and message meets length threshold
+    # Note: reads ONLY the user's message, never tool results.
     if MEMORY_EXTRACTION_ENABLED and len(stripped_message) >= MIN_EXTRACTION_MESSAGE_LENGTH:
         background_tasks.add_task(
             run_background_memory_extraction,
@@ -270,4 +323,6 @@ async def chat(
     return ChatResponse(
         conversation_id=conversation.id,
         response=assistant_response,
+        tool_events=turn_result.tool_events,
+        pending_approvals=turn_result.pending_approvals,
     )

@@ -10,6 +10,15 @@ from backend.app.main import app
 from backend.app.models import Conversation, Message
 
 
+TEST_TOKEN = "test_chat_auth_token_123"
+AUTH_HEADERS = {"Authorization": f"Bearer {TEST_TOKEN}"}
+
+
+@pytest.fixture(autouse=True)
+def set_test_token(monkeypatch):
+    monkeypatch.setenv("API_TOKEN", TEST_TOKEN)
+
+
 @pytest.mark.asyncio
 async def test_chat_injects_memories_as_system_message():
     conv_id = uuid.uuid4()
@@ -68,6 +77,7 @@ async def test_chat_injects_memories_as_system_message():
                     "conversation_id": str(conv_id),
                     "message": "What is my project called?",
                 },
+                headers=AUTH_HEADERS,
             )
 
         assert response.status_code == 200
@@ -149,6 +159,7 @@ async def test_chat_skips_extraction_for_short_message():
                     "conversation_id": str(conv_id),
                     "message": "Hi there!",  # < 15 chars
                 },
+                headers=AUTH_HEADERS,
             )
 
         assert response.status_code == 200

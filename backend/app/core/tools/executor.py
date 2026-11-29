@@ -13,6 +13,7 @@ from backend.app.core.memory_extractor import SECRET_PATTERNS
 from backend.app.core.permissions import decide, normalize_origin
 from backend.app.core.tools.registry import Tool, registry
 from backend.app.models.audit_log import AuditLog
+from backend.app.models.message import Message
 from backend.app.models.tool_approval import ToolApproval
 
 logger = logging.getLogger(__name__)
@@ -79,6 +80,66 @@ def summarize_for_audit(data: Any, max_length: int = 500) -> str:
     if len(final_str) > max_length:
         return final_str[:max_length - 3] + "..."
     return final_str
+
+
+def format_tool_message_content(
+    tool_name: str,
+    status: str,
+    approval_id: Optional[str] = None,
+    detail: Any = None,
+    max_length: int = 1000,
+) -> str:
+    """
+    Build a compact, secret-redacted tool message string for conversation persistence (role='tool').
+    """
+    header_parts = [f"tool='{tool_name}'", f"status='{status}'"]
+    if approval_id:
+        header_parts.append(f"approval_id='{approval_id}'")
+    prefix = "TOOL RESULT" if status == "executed" else "TOOL EVENT"
+    header = f"{prefix} ({', '.join(header_parts)})"
+
+    if detail is None:
+        return header
+
+    try:
+        detail_str = (
+            json.dumps(sanitize_for_audit(detail), separators=(",", ":"), default=str)
+            if isinstance(detail, (dict, list))
+            else redact_secrets_in_text(str(detail))
+        )
+    except Exception:
+        detail_str = redact_secrets_in_text(str(detail))
+
+    full = f"{header}: {detail_str}"
+    if len(full) > max_length:
+        return full[: max_length - 14] + "... [truncated]"
+    return full
+
+
+async def append_tool_message_to_conversation(
+    db: AsyncSession,
+    conversation_id: Optional[uuid.UUID],
+    tool_name: str,
+    status: str,
+    approval_id: Optional[str] = None,
+    detail: Any = None,
+) -> Optional[Message]:
+    """Append a compact role='tool' message to a conversation when conversation_id is set."""
+    if conversation_id is None:
+        return None
+    msg = Message(
+        conversation_id=conversation_id,
+        role="tool",
+        content=format_tool_message_content(
+            tool_name=tool_name,
+            status=status,
+            approval_id=approval_id,
+            detail=detail,
+        ),
+    )
+    db.add(msg)
+    await db.commit()
+    return msg
 
 
 async def write_audit_entry(
@@ -338,6 +399,14 @@ async def expire_stale_approvals(db: AsyncSession) -> int:
             approval_id=approval.id,
             conversation_id=approval.conversation_id,
         )
+        await append_tool_message_to_conversation(
+            db=db,
+            conversation_id=approval.conversation_id,
+            tool_name=approval.tool_name,
+            status="expired",
+            approval_id=str(approval.id),
+            detail=f"Approval '{approval.id}' expired before execution.",
+        )
         count += 1
 
     if count > 0:
@@ -388,6 +457,14 @@ async def approve_and_execute(
             approval_id=approval.id,
             conversation_id=approval.conversation_id,
         )
+        await append_tool_message_to_conversation(
+            db=db,
+            conversation_id=approval.conversation_id,
+            tool_name=approval.tool_name,
+            status="expired",
+            approval_id=str(approval.id),
+            detail=f"Approval '{approval_id}' expired before execution.",
+        )
         raise ValueError(f"Approval '{approval_id}' has expired.")
 
     # Re-verify args hash
@@ -406,6 +483,14 @@ async def approve_and_execute(
             args_data=approval.args,
             approval_id=approval.id,
             conversation_id=approval.conversation_id,
+        )
+        await append_tool_message_to_conversation(
+            db=db,
+            conversation_id=approval.conversation_id,
+            tool_name=approval.tool_name,
+            status="denied",
+            approval_id=str(approval.id),
+            detail=f"Security error: arguments hash mismatch for approval '{approval_id}'.",
         )
         raise ValueError(f"Security error: arguments hash mismatch for approval '{approval_id}'.")
 
@@ -442,6 +527,14 @@ async def approve_and_execute(
             approval_id=approval.id,
             conversation_id=approval.conversation_id,
         )
+        await append_tool_message_to_conversation(
+            db=db,
+            conversation_id=approval.conversation_id,
+            tool_name=tool.name,
+            status="executed",
+            approval_id=str(approval.id),
+            detail=result,
+        )
 
         return {
             "status": "executed",
@@ -464,6 +557,14 @@ async def approve_and_execute(
             approval_id=approval.id,
             conversation_id=approval.conversation_id,
         )
+        await append_tool_message_to_conversation(
+            db=db,
+            conversation_id=approval.conversation_id,
+            tool_name=tool.name,
+            status="error",
+            approval_id=str(approval.id),
+            detail=err_msg,
+        )
         return {"status": "error", "error": err_msg}
     except Exception as exc:
         err_msg = f"Execution failed: {str(exc)}"
@@ -479,6 +580,14 @@ async def approve_and_execute(
             error=err_msg,
             approval_id=approval.id,
             conversation_id=approval.conversation_id,
+        )
+        await append_tool_message_to_conversation(
+            db=db,
+            conversation_id=approval.conversation_id,
+            tool_name=tool.name,
+            status="error",
+            approval_id=str(approval.id),
+            detail=err_msg,
         )
         return {"status": "error", "error": err_msg}
     finally:
@@ -541,6 +650,14 @@ async def deny_approval(
         args_data=approval.args,
         approval_id=approval.id,
         conversation_id=approval.conversation_id,
+    )
+    await append_tool_message_to_conversation(
+        db=db,
+        conversation_id=approval.conversation_id,
+        tool_name=approval.tool_name,
+        status="denied",
+        approval_id=str(approval.id),
+        detail=decision_reason,
     )
 
     return {
@@ -606,6 +723,14 @@ async def cancel_approval(
         args_data=approval.args,
         approval_id=approval.id,
         conversation_id=approval.conversation_id,
+    )
+    await append_tool_message_to_conversation(
+        db=db,
+        conversation_id=approval.conversation_id,
+        tool_name=approval.tool_name,
+        status="cancelled",
+        approval_id=str(approval.id),
+        detail=cancel_reason,
     )
 
     return {

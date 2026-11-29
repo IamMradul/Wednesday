@@ -193,7 +193,10 @@ def register_demo_tools() -> None:
     if not registry.get("get_current_time"):
         registry.register(Tool(
             name="get_current_time",
-            description="Get the current time in UTC and local timezone.",
+            description=(
+                "Return the current date and time (both UTC and local timezone). "
+                "Must be used for ANY question about today's date, the day of the week, or the current time."
+            ),
             args_model=EmptyArgs,
             handler=handle_get_current_time,
             risk_tier="low",
