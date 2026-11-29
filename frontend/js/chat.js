@@ -206,6 +206,37 @@ export function startNewConversation() {
   }
 }
 
+let speakingTimerId = null;
+
+function setPresence(mode) {
+  if (speakingTimerId !== null) {
+    window.clearTimeout(speakingTimerId);
+    speakingTimerId = null;
+  }
+  const backdrop = document.getElementById("stage-backdrop");
+  const pill = document.getElementById("presence-pill");
+  const label = document.getElementById("presence-text");
+  if (backdrop) {
+    backdrop.dataset.presence = mode;
+  }
+  if (pill) {
+    pill.dataset.presence = mode;
+  }
+  if (label) {
+    label.textContent = mode === "thinking"
+      ? "Thinking..."
+      : mode === "speaking"
+      ? "Speaking"
+      : "Listening";
+  }
+  if (mode === "speaking") {
+    speakingTimerId = window.setTimeout(() => {
+      speakingTimerId = null;
+      setPresence("idle");
+    }, 3500);
+  }
+}
+
 function setComposerBusy(busy) {
   appState.chatPending = busy;
   const input = document.getElementById("chat-input");
@@ -215,6 +246,9 @@ function setComposerBusy(busy) {
   input.disabled = busy;
   sendBtn.disabled = busy;
   thinkingBar.classList.toggle("is-hidden", !busy);
+  if (busy) {
+    setPresence("thinking");
+  }
 }
 
 async function handleSendChat() {
@@ -264,9 +298,11 @@ async function handleSendChat() {
     appendInlineToolEvents(msgContainer, res.tool_events);
     await appendInlinePendingApprovals(msgContainer, res.pending_approvals);
 
+    setPresence("speaking");
     msgContainer.scrollTop = msgContainer.scrollHeight;
     await loadConversationsList();
   } catch (err) {
+    setPresence("idle");
     errEl.textContent = err.message || "Chat request failed.";
     errEl.classList.remove("is-hidden");
   } finally {

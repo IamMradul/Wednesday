@@ -74,16 +74,22 @@ async def test_all_frontend_files_and_index_assets_served_with_correct_types():
                 assert ctype.startswith("text/css"), f"Expected text/css for {rel}, got {ctype}"
             elif file_path.suffix == ".html":
                 assert ctype.startswith("text/html"), f"Expected text/html for {rel}, got {ctype}"
+            elif file_path.suffix in (".jpg", ".jpeg"):
+                assert ctype.startswith("image/jpeg"), f"Expected image/jpeg for {rel}, got {ctype}"
+            elif file_path.suffix == ".png":
+                assert ctype.startswith("image/png"), f"Expected image/png for {rel}, got {ctype}"
 
-        # 2. Verify every <script src> and <link href> in index.html resolves (and favicon uses data: URI)
+        # 2. Verify every <script src>, <link href>, and <img src> in index.html resolves (and favicon uses data: URI)
         index_html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
         script_srcs = re.findall(r'<script[^>]+src=["\']([^"\']+)["\']', index_html, re.IGNORECASE)
         link_hrefs = re.findall(r'<link[^>]+href=["\']([^"\']+)["\']', index_html, re.IGNORECASE)
+        img_srcs = re.findall(r'<img[^>]+src=["\']([^"\']+)["\']', index_html, re.IGNORECASE)
 
         assert len(script_srcs) >= 1
+        assert len(img_srcs) >= 1
         assert any(href.startswith("data:") for href in link_hrefs), "Missing data: URI favicon in index.html"
 
-        for asset_url in script_srcs + link_hrefs:
+        for asset_url in script_srcs + link_hrefs + img_srcs:
             if asset_url.startswith("data:"):
                 continue
             assert asset_url.startswith("/ui/"), f"Asset URL must stay under /ui/: {asset_url}"
@@ -246,7 +252,8 @@ async def test_trusted_host_protection_rejects_evil_host_and_allows_local():
 
 def test_frontend_files_contain_no_token_and_no_localstorage():
     assert FRONTEND_DIR.exists()
-    files = [p for p in FRONTEND_DIR.rglob("*") if p.is_file()]
+    text_exts = {".html", ".css", ".js"}
+    files = [p for p in FRONTEND_DIR.rglob("*") if p.is_file() and p.suffix in text_exts]
     assert len(files) >= 8
 
     for file_path in files:
@@ -267,8 +274,9 @@ def test_frontend_dom_sink_and_csp_lint():
         ("inline on*= handler", re.compile(r"""<\w+[^>]*\son[a-z]+\s*=""", re.IGNORECASE)),
     ]
 
+    text_exts = {".html", ".css", ".js"}
     for file_path in FRONTEND_DIR.rglob("*"):
-        if not file_path.is_file():
+        if not file_path.is_file() or file_path.suffix not in text_exts:
             continue
         text = file_path.read_text(encoding="utf-8")
         for label, pattern in forbidden_patterns:

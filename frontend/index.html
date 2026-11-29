@@ -4,17 +4,40 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Wednesday</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230969da'/%3E%3Ctext x='32' y='45' text-anchor='middle' font-family='system-ui,sans-serif' font-size='38' font-weight='700' fill='%23ffffff'%3EW%3C/text%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%233B2F5C'/%3E%3Ctext x='32' y='45' text-anchor='middle' font-family='Georgia,serif' font-style='italic' font-size='38' font-weight='700' fill='%23F4B8A2'%3EW%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="/ui/styles.css">
 </head>
 <body>
+  <!-- Full-bleed editorial 3D portrait backdrop (local same-origin asset, zero CDN) -->
+  <div id="stage-backdrop" class="stage-backdrop" data-presence="idle" aria-hidden="true">
+    <img
+      id="wednesday-portrait"
+      class="portrait-img"
+      src="/ui/assets/wednesday-portrait.jpg"
+      alt=""
+    >
+    <div class="stage-aura"></div>
+    <div class="stage-scrim"></div>
+    <div class="editorial-grid">
+      <div class="grid-v grid-v-1"></div>
+      <div class="grid-v grid-v-2"></div>
+      <div class="grid-h grid-h-1"></div>
+      <div class="stage-watermark">Wednesday</div>
+      <div class="stage-caption">
+        <span class="peach-star">&#10022;</span>
+        <span>LOCAL-FIRST PERSONAL ASSISTANT</span>
+      </div>
+    </div>
+  </div>
+
   <div id="module-load-error" class="offline-banner" role="alert">
     UI module scripts failed to load. Verify /ui/js/ assets are accessible and refresh.
   </div>
 
   <div id="login-panel" class="login-backdrop">
     <section class="panel login-card" aria-labelledby="login-heading">
-      <h1 id="login-heading">Wednesday</h1>
+      <p class="login-kicker"><span class="peach-star" aria-hidden="true">&#10022;</span> PRIVATE SESSION</p>
+      <h1 id="login-heading" class="editorial-serif">Wednesday</h1>
       <p class="muted-text">Local-first personal assistant. Enter your API token to continue.</p>
       <form id="login-form" class="stack-form">
         <label for="token-input">API Token</label>
@@ -38,10 +61,18 @@
 
     <header class="app-header">
       <div class="brand-group">
-        <span class="brand-name">Wednesday</span>
+        <span class="brand-name editorial-serif">Wednesday</span>
         <span id="health-indicator" class="health-pill health-unknown" aria-live="polite">
           <span class="health-dot" aria-hidden="true"></span>
           <span id="health-text">Checking...</span>
+        </span>
+        <span id="presence-pill" class="presence-pill" data-presence="idle" aria-live="polite">
+          <span class="voice-bars" aria-hidden="true">
+            <span class="vbar"></span>
+            <span class="vbar"></span>
+            <span class="vbar"></span>
+          </span>
+          <span id="presence-text">Listening</span>
         </span>
       </div>
 
@@ -93,128 +124,138 @@
     </header>
 
     <main class="app-main">
-      <!-- Chat View -->
-      <section id="tab-chat" class="tab-panel chat-layout" role="tabpanel" aria-labelledby="tab-btn-chat">
-        <aside class="chat-sidebar" aria-label="Conversations">
-          <div class="sidebar-top">
-            <button id="new-chat-btn" type="button" class="btn btn-primary btn-full">New chat</button>
+      <!-- Chat View: open portrait stage on left, frosted glass workspace on right -->
+      <section id="tab-chat" class="tab-panel chat-stage-layout" role="tabpanel" aria-labelledby="tab-btn-chat">
+        <div class="portrait-spacer" aria-hidden="true"></div>
+
+        <div class="chat-workspace-glass">
+          <aside class="chat-sidebar" aria-label="Conversations">
+            <div class="sidebar-top">
+              <button id="new-chat-btn" type="button" class="btn btn-primary btn-full btn-sm">New chat</button>
+            </div>
+            <div id="conversations-error" class="error-text is-hidden" role="alert"></div>
+            <ul id="conversation-list" class="conversation-list"></ul>
+          </aside>
+
+          <div class="chat-main">
+            <div id="chat-messages" class="chat-messages" aria-live="polite">
+              <div class="empty-state">Start a new conversation or select one from the sidebar.</div>
+            </div>
+
+            <div id="chat-error" class="error-text chat-error is-hidden" role="alert"></div>
+
+            <div id="chat-thinking" class="thinking-bar is-hidden" role="status">
+              <span class="thinking-label">Wednesday is thinking...</span>
+              <button
+                id="stop-waiting-btn"
+                type="button"
+                class="btn btn-secondary btn-sm"
+                title="Aborts waiting on this browser tab only; the server may still complete the request."
+              >Stop waiting</button>
+            </div>
+
+            <form id="chat-form" class="chat-composer">
+              <label for="chat-input" class="sr-only">Message Wednesday</label>
+              <textarea
+                id="chat-input"
+                rows="2"
+                placeholder="Talk to Wednesday... (Enter to send, Shift+Enter for newline)"
+              ></textarea>
+              <button id="chat-send-btn" type="button" class="btn btn-primary">Send</button>
+            </form>
           </div>
-          <div id="conversations-error" class="error-text is-hidden" role="alert"></div>
-          <ul id="conversation-list" class="conversation-list"></ul>
-        </aside>
-
-        <div class="chat-main">
-          <div id="chat-messages" class="chat-messages" aria-live="polite">
-            <div class="empty-state">Start a new conversation or select one from the sidebar.</div>
-          </div>
-
-          <div id="chat-error" class="error-text chat-error is-hidden" role="alert"></div>
-
-          <div id="chat-thinking" class="thinking-bar is-hidden" role="status">
-            <span class="thinking-label">Thinking...</span>
-            <button
-              id="stop-waiting-btn"
-              type="button"
-              class="btn btn-secondary btn-sm"
-              title="Aborts waiting on this browser tab only; the server may still complete the request."
-            >Stop waiting</button>
-          </div>
-
-          <form id="chat-form" class="chat-composer">
-            <label for="chat-input" class="sr-only">Message Wednesday</label>
-            <textarea
-              id="chat-input"
-              rows="2"
-              placeholder="Message Wednesday... (Enter to send, Shift+Enter for newline)"
-            ></textarea>
-            <button id="chat-send-btn" type="button" class="btn btn-primary">Send</button>
-          </form>
         </div>
       </section>
 
       <!-- Approvals View -->
-      <section id="tab-approvals" class="tab-panel is-hidden" role="tabpanel" aria-labelledby="tab-btn-approvals">
-        <div class="section-toolbar">
-          <div class="subtab-group" role="group" aria-label="Approval filter">
-            <button id="approvals-sub-pending" type="button" class="btn btn-primary btn-sm">Pending</button>
-            <button id="approvals-sub-history" type="button" class="btn btn-secondary btn-sm">History</button>
+      <section id="tab-approvals" class="tab-panel glass-panel-wrap is-hidden" role="tabpanel" aria-labelledby="tab-btn-approvals">
+        <div class="glass-sheet">
+          <div class="section-toolbar">
+            <div class="subtab-group" role="group" aria-label="Approval filter">
+              <button id="approvals-sub-pending" type="button" class="btn btn-primary btn-sm">Pending</button>
+              <button id="approvals-sub-history" type="button" class="btn btn-secondary btn-sm">History</button>
+            </div>
+            <button id="approvals-refresh-btn" type="button" class="btn btn-secondary btn-sm">Refresh</button>
           </div>
-          <button id="approvals-refresh-btn" type="button" class="btn btn-secondary btn-sm">Refresh</button>
+          <div id="approvals-error" class="error-text is-hidden" role="alert"></div>
+          <div id="approvals-live" class="approvals-list" aria-live="polite"></div>
+          <div id="approvals-history-list" class="approvals-list is-hidden"></div>
         </div>
-        <div id="approvals-error" class="error-text is-hidden" role="alert"></div>
-        <div id="approvals-live" class="approvals-list" aria-live="polite"></div>
-        <div id="approvals-history-list" class="approvals-list is-hidden"></div>
       </section>
 
       <!-- Audit View -->
-      <section id="tab-audit" class="tab-panel is-hidden" role="tabpanel" aria-labelledby="tab-btn-audit">
-        <form id="audit-filter-form" class="section-toolbar wrap-toolbar">
-          <div class="field-inline">
-            <label for="audit-tool-filter">Tool</label>
-            <input id="audit-tool-filter" type="text" placeholder="e.g. create_note">
+      <section id="tab-audit" class="tab-panel glass-panel-wrap is-hidden" role="tabpanel" aria-labelledby="tab-btn-audit">
+        <div class="glass-sheet">
+          <form id="audit-filter-form" class="section-toolbar wrap-toolbar">
+            <div class="field-inline">
+              <label for="audit-tool-filter">Tool</label>
+              <input id="audit-tool-filter" type="text" placeholder="e.g. create_note">
+            </div>
+            <div class="field-inline">
+              <label for="audit-decision-filter">Decision</label>
+              <select id="audit-decision-filter">
+                <option value="">All</option>
+                <option value="ALLOW">ALLOW</option>
+                <option value="REQUIRE_APPROVAL">REQUIRE_APPROVAL</option>
+                <option value="DENY">DENY</option>
+                <option value="USER_DENIED">USER_DENIED</option>
+                <option value="USER_CANCELLED">USER_CANCELLED</option>
+                <option value="EXPIRED">EXPIRED</option>
+                <option value="TAMPERED_DENIED">TAMPERED_DENIED</option>
+                <option value="APPROVED_AND_EXECUTED">APPROVED_AND_EXECUTED</option>
+              </select>
+            </div>
+            <button id="audit-filter-btn" type="button" class="btn btn-primary btn-sm">Filter</button>
+            <button id="audit-refresh-btn" type="button" class="btn btn-secondary btn-sm">Refresh</button>
+          </form>
+          <div id="audit-error" class="error-text is-hidden" role="alert"></div>
+          <div class="table-wrap">
+            <table class="audit-table">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Tool</th>
+                  <th>Origin</th>
+                  <th>Risk</th>
+                  <th>Decision</th>
+                  <th>Reason</th>
+                </tr>
+              </thead>
+              <tbody id="audit-tbody"></tbody>
+            </table>
           </div>
-          <div class="field-inline">
-            <label for="audit-decision-filter">Decision</label>
-            <select id="audit-decision-filter">
-              <option value="">All</option>
-              <option value="ALLOW">ALLOW</option>
-              <option value="REQUIRE_APPROVAL">REQUIRE_APPROVAL</option>
-              <option value="DENY">DENY</option>
-              <option value="USER_DENIED">USER_DENIED</option>
-              <option value="USER_CANCELLED">USER_CANCELLED</option>
-              <option value="EXPIRED">EXPIRED</option>
-              <option value="TAMPERED_DENIED">TAMPERED_DENIED</option>
-              <option value="APPROVED_AND_EXECUTED">APPROVED_AND_EXECUTED</option>
-            </select>
+          <div class="pager-row">
+            <button id="audit-load-more" type="button" class="btn btn-secondary btn-sm is-hidden">Load more</button>
           </div>
-          <button id="audit-filter-btn" type="button" class="btn btn-primary btn-sm">Filter</button>
-          <button id="audit-refresh-btn" type="button" class="btn btn-secondary btn-sm">Refresh</button>
-        </form>
-        <div id="audit-error" class="error-text is-hidden" role="alert"></div>
-        <div class="table-wrap">
-          <table class="audit-table">
-            <thead>
-              <tr>
-                <th>Time</th>
-                <th>Tool</th>
-                <th>Origin</th>
-                <th>Risk</th>
-                <th>Decision</th>
-                <th>Reason</th>
-              </tr>
-            </thead>
-            <tbody id="audit-tbody"></tbody>
-          </table>
-        </div>
-        <div class="pager-row">
-          <button id="audit-load-more" type="button" class="btn btn-secondary btn-sm is-hidden">Load more</button>
         </div>
       </section>
 
       <!-- Memories View -->
-      <section id="tab-memories" class="tab-panel is-hidden" role="tabpanel" aria-labelledby="tab-btn-memories">
-        <div class="section-toolbar wrap-toolbar">
-          <form id="memory-search-form" class="field-inline">
-            <label for="memory-search-input">Search</label>
-            <input id="memory-search-input" type="text" placeholder="Semantic memory search...">
-            <button id="memory-search-btn" type="button" class="btn btn-primary btn-sm">Search</button>
-            <button id="memory-clear-search-btn" type="button" class="btn btn-secondary btn-sm is-hidden">Clear</button>
-          </form>
+      <section id="tab-memories" class="tab-panel glass-panel-wrap is-hidden" role="tabpanel" aria-labelledby="tab-btn-memories">
+        <div class="glass-sheet">
+          <div class="section-toolbar wrap-toolbar">
+            <form id="memory-search-form" class="field-inline">
+              <label for="memory-search-input">Search</label>
+              <input id="memory-search-input" type="text" placeholder="Semantic memory search...">
+              <button id="memory-search-btn" type="button" class="btn btn-primary btn-sm">Search</button>
+              <button id="memory-clear-search-btn" type="button" class="btn btn-secondary btn-sm is-hidden">Clear</button>
+            </form>
 
-          <div class="field-inline">
-            <label for="memory-category-filter">Category</label>
-            <input id="memory-category-filter" type="text" placeholder="Filter category">
+            <div class="field-inline">
+              <label for="memory-category-filter">Category</label>
+              <input id="memory-category-filter" type="text" placeholder="Filter category">
+            </div>
+
+            <label class="checkbox-label" for="memory-include-superseded">
+              <input id="memory-include-superseded" type="checkbox">
+              <span>Include superseded</span>
+            </label>
+
+            <button id="memories-refresh-btn" type="button" class="btn btn-secondary btn-sm">Refresh</button>
           </div>
-
-          <label class="checkbox-label" for="memory-include-superseded">
-            <input id="memory-include-superseded" type="checkbox">
-            <span>Include superseded</span>
-          </label>
-
-          <button id="memories-refresh-btn" type="button" class="btn btn-secondary btn-sm">Refresh</button>
+          <div id="memories-error" class="error-text is-hidden" role="alert"></div>
+          <div id="memories-list" class="memories-list"></div>
         </div>
-        <div id="memories-error" class="error-text is-hidden" role="alert"></div>
-        <div id="memories-list" class="memories-list"></div>
       </section>
     </main>
   </div>
