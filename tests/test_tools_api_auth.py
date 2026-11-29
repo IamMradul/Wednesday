@@ -17,7 +17,7 @@ def auth_env(monkeypatch):
 @pytest.mark.asyncio
 async def test_auth_missing_header_returns_401(auth_env):
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
+    async with AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         res = await client.get("/tools")
         assert res.status_code == 401
         assert "Missing Authorization header" in res.json()["detail"]
@@ -26,7 +26,7 @@ async def test_auth_missing_header_returns_401(auth_env):
 @pytest.mark.asyncio
 async def test_auth_wrong_token_returns_401(auth_env):
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
+    async with AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         res = await client.get("/tools", headers={"Authorization": "Bearer wrong_token"})
         assert res.status_code == 401
         assert "Invalid API token" in res.json()["detail"]
@@ -35,7 +35,7 @@ async def test_auth_wrong_token_returns_401(auth_env):
 @pytest.mark.asyncio
 async def test_auth_malformed_header_returns_401(auth_env):
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
+    async with AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         res = await client.get("/tools", headers={"Authorization": "Basic 12345"})
         assert res.status_code == 401
         assert "Invalid Authorization header format" in res.json()["detail"]
@@ -46,7 +46,7 @@ async def test_auth_unset_token_fails_closed(monkeypatch):
     monkeypatch.delenv("API_TOKEN", raising=False)
 
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
+    async with AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         res = await client.get("/tools", headers={"Authorization": "Bearer any_token"})
         assert res.status_code == 500
         assert "API_TOKEN is not configured" in res.json()["detail"]
@@ -55,7 +55,7 @@ async def test_auth_unset_token_fails_closed(monkeypatch):
 @pytest.mark.asyncio
 async def test_auth_valid_token_accesses_tools(auth_env):
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
+    async with AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         res = await client.get(
             "/tools",
             headers={"Authorization": f"Bearer {TEST_VALID_TOKEN}"},
@@ -73,7 +73,7 @@ async def test_all_protected_routes_require_token_and_health_stays_open(auth_env
     import uuid
 
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
+    async with AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         # /health must remain open with no Authorization header
         health_res = await client.get("/health")
         assert health_res.status_code == 200

@@ -419,7 +419,7 @@ async def test_memory_extraction_reads_only_user_message_not_file_contents(isola
         new_callable=AsyncMock,
     ) as mock_bg_extract:
         transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="http://test") as client:
+        async with AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
             res = await client.post(
                 "/chat",
                 json={"conversation_id": str(conv_id), "message": "Please read bio.md and summarise it"},

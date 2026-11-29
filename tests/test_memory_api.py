@@ -46,7 +46,7 @@ async def test_create_memory_success():
         return_value=fake_vector,
     ):
         transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="http://test") as client:
+        async with AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
             response = await client.post(
                 "/memories",
                 json={
@@ -72,7 +72,7 @@ async def test_create_memory_success():
 @pytest.mark.asyncio
 async def test_create_memory_validation():
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
+    async with AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         # Empty category
         resp1 = await client.post("/memories", json={"category": "", "content": "valid", "importance": 3}, headers=AUTH_HEADERS)
         assert resp1.status_code in (400, 422)
@@ -99,7 +99,7 @@ async def test_get_memory_404():
     app.dependency_overrides[get_db] = override_get_db
 
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
+    async with AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         response = await client.get(f"/memories/{uuid.uuid4()}", headers=AUTH_HEADERS)
         assert response.status_code == 404
 
@@ -119,7 +119,7 @@ async def test_list_memories_hides_superseded_by_default():
     app.dependency_overrides[get_db] = override_get_db
 
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
+    async with AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         response = await client.get("/memories", headers=AUTH_HEADERS)
         assert response.status_code == 200
 
@@ -143,7 +143,7 @@ async def test_list_memories_includes_superseded_when_requested():
     app.dependency_overrides[get_db] = override_get_db
 
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
+    async with AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         response = await client.get("/memories?include_superseded=true", headers=AUTH_HEADERS)
         assert response.status_code == 200
 
@@ -180,7 +180,7 @@ async def test_delete_memory():
     app.dependency_overrides[get_db] = override_get_db
 
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
+    async with AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         response = await client.delete(f"/memories/{mem_id}", headers=AUTH_HEADERS)
         assert response.status_code == 204
         mock_db.delete.assert_awaited_once_with(mock_mem)
@@ -218,7 +218,7 @@ async def test_search_memories():
         return_value=[0.1] * 768,
     ):
         transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="http://test") as client:
+        async with AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
             response = await client.post(
                 "/memories/search",
                 json={"query": "What is my project?", "limit": 3},

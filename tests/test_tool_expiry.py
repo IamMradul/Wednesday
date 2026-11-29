@@ -63,7 +63,7 @@ async def test_stale_approval_lifecycle_and_api(expiry_env, monkeypatch):
     created_approval_ids = []
 
     try:
-        async with AsyncClient(transport=transport, base_url="http://test") as client:
+        async with AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
             # Step 1: Create a pending approval at T0
             note_name = f"stale_test_{uuid.uuid4().hex[:8]}.txt"
             exec_res = await client.post(

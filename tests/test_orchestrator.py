@@ -465,7 +465,7 @@ async def test_tools_enabled_false_kill_switch_offers_no_tools(monkeypatch):
         new_callable=AsyncMock,
     ):
         transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="http://test") as client:
+        async with AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
             res = await client.post(
                 "/chat",
                 json={"conversation_id": str(conv_id), "message": "What time is it?"},
@@ -611,7 +611,7 @@ async def test_get_conversation_detail_includes_tool_messages():
     app.dependency_overrides[get_db] = override_get_db
 
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
+    async with AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         res = await client.get(f"/conversations/{conv_id}", headers=AUTH_HEADERS)
 
     assert res.status_code == 200

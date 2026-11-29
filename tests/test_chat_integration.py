@@ -70,7 +70,7 @@ async def test_chat_injects_memories_as_system_message():
         new_callable=AsyncMock,
     ) as mock_bg_extract:
         transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="http://test") as client:
+        async with AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
             response = await client.post(
                 "/chat",
                 json={
@@ -152,7 +152,7 @@ async def test_chat_skips_extraction_for_short_message():
         new_callable=AsyncMock,
     ) as mock_bg_extract:
         transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="http://test") as client:
+        async with AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
             response = await client.post(
                 "/chat",
                 json={
